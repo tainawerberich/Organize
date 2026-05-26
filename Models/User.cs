@@ -12,5 +12,7 @@ namespace Organize.Models
         public ICollection<ProjectMember> ProjectMemberships { get; set; } = new List<ProjectMember>();
         public ICollection<Transaction> Transactions { get; set; } = new List<Transaction>();
         public ICollection<Document> DocumentsUploaded { get; set; } = new List<Document>();
+        public ICollection<UserRole> UserRoles { get; set; } = new List<UserRole>();
+        public ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();
     }
 }
