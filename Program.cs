@@ -26,6 +26,20 @@ namespace Organize
 
             var app = builder.Build();
 
+            // Apply pending EF Core migrations at startup (if any)
+            using (var scope = app.Services.CreateScope())
+            {
+                try
+                {
+                    var db = scope.ServiceProvider.GetRequiredService<Data.AppDbContext>();
+                    db.Database.Migrate();
+                }
+                catch
+                {
+                    // Migration failures should be handled in deployment pipeline/logs.
+                }
+            }
+
             // Configure the HTTP request pipeline.
             if (app.Environment.IsDevelopment())
             {
