@@ -1,6 +1,6 @@
 # Tabelas do banco de dados
 
-Este documento descreve de forma concisa o propósito de cada tabela do schema do sistema de monitoramento financeiro de projetos.
+Este documento descreve o propósito de cada tabela do esquema do sistema de monitoramento financeiro de projetos e as principais alterações adicionadas.
 
 ## `Users`
 - Armazena os usuários do sistema (contas de acesso).
@@ -13,13 +13,14 @@ Este documento descreve de forma concisa o propósito de cada tabela do schema do
 - Uso: representa um projeto; `OwnerId` referencia o usuário responsável.
 
 ## `ProjectMembers`
-- Vincula usuários a projetos com um papel (role).
+- Vincula usuários a projetos com um papel (role dentro do projeto).
 - Campos principais: `Id`, `ProjectId`, `UserId`, `Role`, `JoinedAt`.
 - Uso: controla participação e permissões dentro de cada projeto (vários membros por projeto).
 
 ## `BudgetItems`
 - Lista de itens orçados para um projeto (o planejado).
-- Campos principais: `Id`, `ProjectId`, `Title`, `AmountPlanned`, `Category`, `Notes`.
+- Campos principais: `Id`, `ProjectId`, `Title`, `AmountPlanned`, `Category`, `Notes`, `ItemType`.
+- `ItemType` classifica o item como `custeio` ou `capital` (enum no banco). Valor padrão: `custeio`.
 - Uso: estruturar o orçamento por itens/categorias para comparação com o realizado.
 
 ## `Transactions`
@@ -32,9 +33,21 @@ Este documento descreve de forma concisa o propósito de cada tabela do schema do
 - Campos principais: `Id`, `ProjectId`, `Filename`, `Url`, `UploadedBy`, `UploadedAt`.
 - Uso: anexar evidências e documentos que suportam transações e relatórios.
 
+## `Roles` e `UserRoles`
+- `Roles`: lista de papéis do sistema (ex.: Admin, Manager, Member).
+- `UserRoles`: tabela de junção entre `Users` e `Roles` (UserId, RoleId).
+- Uso: controlar autorização baseada em papéis.
+
+## `RefreshTokens`
+- Armazena refresh tokens emitidos para usuários.
+- Campos principais: `Id`, `UserId`, `Token`, `Expires`, `CreatedAt`, `CreatedByIp`, `RevokedAt`, `RevokedByIp`, `ReplacedByToken`, `IsRevoked`.
+- Uso: gerenciamento seguro de refresh tokens (revogação, expiração) para autenticação JWT.
+
 ### Observações
 - As chaves estrangeiras garantem integridade referencial entre tabelas.
-- `Amount` e `AmountPlanned` devem usar tipo decimal com precisão adequada (ex.: `DECIMAL(18,2)`).
+- `Amount` e `AmountPlanned` usam tipo decimal com precisão adequada (ex.: `DECIMAL(18,2)`).
+- `BudgetItems.ItemType` é mapeado como enum no MySQL (`'custeio','capital'`) e possui valor padrão `custeio`.
+- Não foi adicionada coluna de `Currency` conforme solicitado.
 
 --
-Documento gerado automaticamente.
+Documento atualizado automaticamente.
