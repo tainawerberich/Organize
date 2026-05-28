@@ -13,7 +13,18 @@ namespace Organize
             // Add services to the container.
 
             builder.Services.AddControllers();
+            builder.Services.AddCors(options =>
+            {
+                options.AddPolicy("Frontend", policy =>
+                {
+                    policy
+                        .WithOrigins("http://localhost:5173")
+                        .AllowAnyHeader()
+                        .AllowAnyMethod();
+                });
+            });
             // Configure EF Core with MySQL (Pomelo)
+             // Configure EF Core with MySQL (Pomelo)
             var connection = builder.Configuration.GetConnectionString("DefaultConnection");
             if (!string.IsNullOrEmpty(connection))
             {
@@ -48,6 +59,8 @@ namespace Organize
             }
 
             app.UseHttpsRedirection();
+
+            app.UseCors("Frontend");
 
             app.UseAuthorization();
 
