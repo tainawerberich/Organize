@@ -4,7 +4,7 @@ namespace Organize.Models
     {
         public int Id { get; set; }
         public int ProjectId { get; set; }
-        public Project Project { get; set; } = null!;
+        public Project? Project { get; set; } = null!;
         public int? BudgetItemId { get; set; }
         public BudgetItem? BudgetItem { get; set; }
         public decimal Amount { get; set; }
@@ -12,6 +12,6 @@ namespace Organize.Models
         public string? Description { get; set; }
         public string Type { get; set; } = "expense"; // "expense" or "revenue"
         public int RecordedById { get; set; }
-        public User RecordedBy { get; set; } = null!;
+        public User? RecordedBy { get; set; }
     }
 }

@@ -8,7 +8,7 @@ namespace Organize.Models
         public DateTime? StartDate { get; set; }
         public DateTime? EndDate { get; set; }
         public int OwnerId { get; set; }
-        public User Owner { get; set; } = null!;
+        public User? Owner { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         public ICollection<ProjectMember> Members { get; set; } = new List<ProjectMember>();
