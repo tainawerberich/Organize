@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Organize.Data;
 
@@ -6,6 +7,7 @@ namespace Organize.Controllers
 {
     [ApiController]
     [Route("[controller]")]
+    [Authorize]
     public class DashboardController : ControllerBase
     {
         private readonly AppDbContext _db;

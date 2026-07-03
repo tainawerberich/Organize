@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Organize.Data;
 using Organize.Models;
@@ -7,6 +8,7 @@ namespace Organize.Controllers
 {
     [ApiController]
     [Route("[controller]")]
+    [Authorize]
     public class ProjectsController : ControllerBase
     {
         private readonly AppDbContext _db;
