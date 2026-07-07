@@ -1,4 +1,3 @@
-
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
@@ -13,8 +12,6 @@ namespace Organize
         public static void Main(string[] args)
         {
             var builder = WebApplication.CreateBuilder(args);
-
-            // Add services to the container.
 
             builder.Services.AddControllers();
             builder.Services.AddCors(options =>
@@ -64,37 +61,36 @@ namespace Organize
 
             // Configure EF Core with MySQL (Pomelo)
             var connection = builder.Configuration.GetConnectionString("DefaultConnection");
+
             if (!string.IsNullOrEmpty(connection))
             {
-                builder.Services.AddDbContext<Data.AppDbContext>(options =>
-                    options.UseMySql(connection, ServerVersion.AutoDetect(connection)));
+                builder.Services.AddDbContext<AppDbContext>(options =>
+                    options.UseMySql(
+                        connection,
+                        new MySqlServerVersion(new Version(8, 0, 36))
+                    ));
             }
-            // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
+
             builder.Services.AddEndpointsApiExplorer();
             builder.Services.AddSwaggerGen();
 
             var app = builder.Build();
 
-            // Apply pending EF Core migrations at startup (if any)
             using (var scope = app.Services.CreateScope())
             {
                 try
                 {
-                    var db = scope.ServiceProvider.GetRequiredService<Data.AppDbContext>();
+                    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                     db.Database.Migrate();
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // Migration failures should be handled in deployment pipeline/logs.
+                    Console.WriteLine(ex.Message);
                 }
             }
 
-            // Configure the HTTP request pipeline.
-            if (app.Environment.IsDevelopment())
-            {
-                app.UseSwagger();
-                app.UseSwaggerUI();
-            }
+            app.UseSwagger();
+            app.UseSwaggerUI();
 
             app.UseHttpsRedirection();
 
@@ -102,7 +98,6 @@ namespace Organize
 
             app.UseAuthentication();
             app.UseAuthorization();
-
 
             app.MapControllers();
 
