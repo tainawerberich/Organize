@@ -1,7 +1,10 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Organize.Data;
 using Organize.Models;
+using Organize.Services;
 
 namespace Organize.Controllers
 {
@@ -10,35 +13,118 @@ namespace Organize.Controllers
     public class UsersController : ControllerBase
     {
         private readonly AppDbContext _db;
+        private readonly PasswordHasher<User> _pwHasher = new PasswordHasher<User>();
+        private readonly IAuthService _authService;
 
-        public UsersController(AppDbContext db)
+        public UsersController(AppDbContext db, IAuthService authService)
         {
             _db = db;
+            _authService = authService;
         }
 
+        // DTOs
+        public record RegisterRequest(string Email, string Name, string Password);
+        public record LoginRequest(string Email, string Password);
+        public record UserResponse(int Id, string Email, string Name, DateTime CreatedAt);
+        public record AuthResponse(int Id, string Email, string Name, string AccessToken, string RefreshToken, DateTime CreatedAt);
+
+        private static UserResponse ToResponse(User u) => new UserResponse(u.Id, u.Email, u.Name, u.CreatedAt);
+
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<User>>> Get()
+        [Authorize]
+        public async Task<ActionResult<IEnumerable<UserResponse>>> Get()
         {
-            return await _db.Users.ToListAsync();
+            var list = await _db.Users.Select(u => ToResponse(u)).ToListAsync();
+            return list;
         }
 
         [HttpGet("{id}")]
-        public async Task<ActionResult<User>> Get(int id)
+        [Authorize]
+        public async Task<ActionResult<UserResponse>> Get(int id)
         {
             var u = await _db.Users.FindAsync(id);
             if (u == null) return NotFound();
-            return u;
+            return ToResponse(u);
         }
 
+        // Legacy POST: allows raw user creation (kept for compatibility)
         [HttpPost]
-        public async Task<ActionResult<User>> Post(User u)
+        public async Task<ActionResult<UserResponse>> Post(User u)
         {
+            // If password is provided in PasswordHash property, treat as already-hashed (legacy)
+            if (string.IsNullOrWhiteSpace(u.PasswordHash))
+            {
+                return BadRequest("Password required in request as PasswordHash or use /register endpoint.");
+            }
             _db.Users.Add(u);
             await _db.SaveChangesAsync();
-            return CreatedAtAction(nameof(Get), new { id = u.Id }, u);
+            return CreatedAtAction(nameof(Get), new { id = u.Id }, ToResponse(u));
+        }
+
+        [HttpPost("register")]
+        public async Task<ActionResult<AuthResponse>> Register(RegisterRequest req)
+        {
+            var email = req.Email.Trim().ToLowerInvariant();
+            if (await _db.Users.AnyAsync(u => u.Email.ToLower() == email))
+            {
+                return Conflict(new { message = "E-mail já cadastrado." });
+            }
+
+            var user = new User
+            {
+                Email = req.Email,
+                Name = req.Name,
+                CreatedAt = DateTime.UtcNow,
+            };
+            user.PasswordHash = _pwHasher.HashPassword(user, req.Password);
+            _db.Users.Add(user);
+            await _db.SaveChangesAsync();
+
+            var accessToken = _authService.GenerateAccessToken(user);
+            var refreshToken = _authService.GenerateRefreshToken();
+
+            var refreshTokenEntity = new RefreshToken
+            {
+                UserId = user.Id,
+                Token = refreshToken,
+                Expires = DateTime.UtcNow.AddDays(7),
+                CreatedAt = DateTime.UtcNow,
+                CreatedByIp = GetIpAddress()
+            };
+            _db.RefreshTokens.Add(refreshTokenEntity);
+            await _db.SaveChangesAsync();
+
+            return CreatedAtAction(nameof(Get), new { id = user.Id }, 
+                new AuthResponse(user.Id, user.Email, user.Name, accessToken, refreshToken, user.CreatedAt));
+        }
+
+        [HttpPost("login")]
+        public async Task<ActionResult<AuthResponse>> Login(LoginRequest req)
+        {
+            var user = await _db.Users.SingleOrDefaultAsync(u => u.Email.ToLower() == req.Email.Trim().ToLower());
+            if (user == null) return Unauthorized(new { message = "E-mail ou senha inválidos." });
+            var result = _pwHasher.VerifyHashedPassword(user, user.PasswordHash, req.Password);
+            if (result == PasswordVerificationResult.Failed) return Unauthorized(new { message = "E-mail ou senha inválidos." });
+
+            var accessToken = _authService.GenerateAccessToken(user);
+            var refreshToken = _authService.GenerateRefreshToken();
+
+            var refreshTokenEntity = new RefreshToken
+            {
+                UserId = user.Id,
+                Token = refreshToken,
+                Expires = DateTime.UtcNow.AddDays(7),
+                CreatedAt = DateTime.UtcNow,
+                CreatedByIp = GetIpAddress()
+            };
+            _db.RefreshTokens.Add(refreshTokenEntity);
+            await _db.SaveChangesAsync();
+
+            return Ok(new AuthResponse(user.Id, user.Email, user.Name, accessToken, refreshToken, user.CreatedAt));
         }
 
         [HttpPut("{id}")]
+        [Authorize]
         public async Task<IActionResult> Put(int id, User u)
         {
             if (id != u.Id) return BadRequest();
@@ -56,6 +142,7 @@ namespace Organize.Controllers
         }
 
         [HttpDelete("{id}")]
+        [Authorize]
         public async Task<IActionResult> Delete(int id)
         {
             var u = await _db.Users.FindAsync(id);
@@ -63,6 +150,13 @@ namespace Organize.Controllers
             _db.Users.Remove(u);
             await _db.SaveChangesAsync();
             return NoContent();
+        }
+
+        private string GetIpAddress()
+        {
+            if (Request.Headers.ContainsKey("X-Forwarded-For"))
+                return Request.Headers["X-Forwarded-For"].ToString().Split(',')[0];
+            return HttpContext.Connection.RemoteIpAddress?.ToString() ?? "Unknown";
         }
     }
 }

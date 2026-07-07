@@ -4,7 +4,7 @@ namespace Organize.Models
     {
         public int Id { get; set; }
         public int ProjectId { get; set; }
-        public Project Project { get; set; } = null!;
+        public Project? Project { get; set; }
         public string Title { get; set; } = null!;
         public decimal AmountPlanned { get; set; }
         public string? Category { get; set; }

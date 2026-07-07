@@ -4,7 +4,7 @@ namespace Organize.Models
     {
         public int Id { get; set; }
         public int ProjectId { get; set; }
-        public Project Project { get; set; } = null!;
+        public Project? Project { get; set; }
         public string Filename { get; set; } = null!;
         public string? Url { get; set; }
         public int? UploadedBy { get; set; }
