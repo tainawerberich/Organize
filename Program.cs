@@ -19,7 +19,9 @@ namespace Organize
                 options.AddPolicy("Frontend", policy =>
                 {
                     policy
-                        .WithOrigins("http://localhost:5173")
+                        .WithOrigins(
+                            (builder.Configuration["Cors:Origins"] ?? "http://localhost:5173")
+                                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                         .AllowAnyHeader()
                         .AllowAnyMethod();
                 });

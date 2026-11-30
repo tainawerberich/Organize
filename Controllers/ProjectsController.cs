@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Organize.Data;
+using Organize.Extensions;
 using Organize.Models;
 
 namespace Organize.Controllers
@@ -18,16 +19,27 @@ namespace Organize.Controllers
             _db = db;
         }
 
+        private IQueryable<Project> UserProjects(int userId) =>
+            _db.Projects.Where(p =>
+                p.OwnerId == userId ||
+                p.Members.Any(m => m.UserId == userId));
+
         [HttpGet]
         public async Task<ActionResult<IEnumerable<Project>>> Get()
         {
-            return await _db.Projects.ToListAsync();
+            var userId = User.GetUserId();
+            if (userId is null) return Unauthorized();
+
+            return await UserProjects(userId.Value).ToListAsync();
         }
 
         [HttpGet("{id}")]
         public async Task<ActionResult<Project>> Get(int id)
         {
-            var project = await _db.Projects.FindAsync(id);
+            var userId = User.GetUserId();
+            if (userId is null) return Unauthorized();
+
+            var project = await UserProjects(userId.Value).FirstOrDefaultAsync(p => p.Id == id);
             if (project == null) return NotFound();
             return project;
         }
@@ -35,6 +47,11 @@ namespace Organize.Controllers
         [HttpPost]
         public async Task<ActionResult<Project>> Post(Project project)
         {
+            var userId = User.GetUserId();
+            if (userId is null) return Unauthorized();
+
+            project.OwnerId = userId.Value;
+            project.CreatedAt = DateTime.UtcNow;
             _db.Projects.Add(project);
             await _db.SaveChangesAsync();
             return CreatedAtAction(nameof(Get), new { id = project.Id }, project);
@@ -43,15 +60,25 @@ namespace Organize.Controllers
         [HttpPut("{id}")]
         public async Task<IActionResult> Put(int id, Project project)
         {
+            var userId = User.GetUserId();
+            if (userId is null) return Unauthorized();
             if (id != project.Id) return BadRequest();
-            _db.Entry(project).State = EntityState.Modified;
+
+            var existing = await UserProjects(userId.Value).FirstOrDefaultAsync(p => p.Id == id);
+            if (existing == null) return NotFound();
+
+            existing.Title = project.Title;
+            existing.Description = project.Description;
+            existing.StartDate = project.StartDate;
+            existing.EndDate = project.EndDate;
+
             try
             {
                 await _db.SaveChangesAsync();
             }
             catch (DbUpdateConcurrencyException)
             {
-                if (!await _db.Projects.AnyAsync(p => p.Id == id)) return NotFound();
+                if (!await UserProjects(userId.Value).AnyAsync(p => p.Id == id)) return NotFound();
                 throw;
             }
             return NoContent();
@@ -60,7 +87,10 @@ namespace Organize.Controllers
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(int id)
         {
-            var project = await _db.Projects.FindAsync(id);
+            var userId = User.GetUserId();
+            if (userId is null) return Unauthorized();
+
+            var project = await UserProjects(userId.Value).FirstOrDefaultAsync(p => p.Id == id);
             if (project == null) return NotFound();
             _db.Projects.Remove(project);
             await _db.SaveChangesAsync();
