@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Organize.Data;
+using Organize.Extensions;
 using Organize.Models;
 
 namespace Organize.Controllers
@@ -18,16 +19,31 @@ namespace Organize.Controllers
             _db = db;
         }
 
+        private IQueryable<int> UserProjectIds(int userId) =>
+            _db.Projects
+                .Where(p => p.OwnerId == userId || p.Members.Any(m => m.UserId == userId))
+                .Select(p => p.Id);
+
         [HttpGet]
         public async Task<ActionResult<IEnumerable<Transaction>>> Get()
         {
-            return await _db.Transactions.ToListAsync();
+            var userId = User.GetUserId();
+            if (userId is null) return Unauthorized();
+
+            return await _db.Transactions
+                .Where(t => UserProjectIds(userId.Value).Contains(t.ProjectId))
+                .ToListAsync();
         }
 
         [HttpGet("{id}")]
         public async Task<ActionResult<Transaction>> Get(int id)
         {
-            var t = await _db.Transactions.FindAsync(id);
+            var userId = User.GetUserId();
+            if (userId is null) return Unauthorized();
+
+            var t = await _db.Transactions
+                .Where(x => x.Id == id && UserProjectIds(userId.Value).Contains(x.ProjectId))
+                .FirstOrDefaultAsync();
             if (t == null) return NotFound();
             return t;
         }
@@ -35,6 +51,13 @@ namespace Organize.Controllers
         [HttpPost]
         public async Task<ActionResult<Transaction>> Post(Transaction t)
         {
+            var userId = User.GetUserId();
+            if (userId is null) return Unauthorized();
+
+            if (!await UserProjectIds(userId.Value).AnyAsync(id => id == t.ProjectId))
+                return Forbid();
+
+            t.RecordedById = userId.Value;
             _db.Transactions.Add(t);
             await _db.SaveChangesAsync();
             return CreatedAtAction(nameof(Get), new { id = t.Id }, t);
@@ -43,8 +66,21 @@ namespace Organize.Controllers
         [HttpPut("{id}")]
         public async Task<IActionResult> Put(int id, Transaction t)
         {
+            var userId = User.GetUserId();
+            if (userId is null) return Unauthorized();
             if (id != t.Id) return BadRequest();
-            _db.Entry(t).State = EntityState.Modified;
+
+            var existing = await _db.Transactions
+                .Where(x => x.Id == id && UserProjectIds(userId.Value).Contains(x.ProjectId))
+                .FirstOrDefaultAsync();
+            if (existing == null) return NotFound();
+
+            existing.Amount = t.Amount;
+            existing.Date = t.Date;
+            existing.Description = t.Description;
+            existing.Type = t.Type;
+            existing.BudgetItemId = t.BudgetItemId;
+
             try
             {
                 await _db.SaveChangesAsync();
@@ -60,7 +96,12 @@ namespace Organize.Controllers
         [HttpDelete("{id}")]
         public async Task<IActionResult> Delete(int id)
         {
-            var t = await _db.Transactions.FindAsync(id);
+            var userId = User.GetUserId();
+            if (userId is null) return Unauthorized();
+
+            var t = await _db.Transactions
+                .Where(x => x.Id == id && UserProjectIds(userId.Value).Contains(x.ProjectId))
+                .FirstOrDefaultAsync();
             if (t == null) return NotFound();
             _db.Transactions.Remove(t);
             await _db.SaveChangesAsync();

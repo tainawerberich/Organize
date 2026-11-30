@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Organize.Data;
+using Organize.Extensions;
 using Organize.Models;
 using Organize.Services;
 
@@ -121,6 +122,65 @@ namespace Organize.Controllers
             await _db.SaveChangesAsync();
 
             return Ok(new AuthResponse(user.Id, user.Email, user.Name, accessToken, refreshToken, user.CreatedAt));
+        }
+
+        public record RefreshRequest(string AccessToken, string RefreshToken);
+        public record RevokeRequest(string RefreshToken);
+
+        [HttpPost("refresh")]
+        public async Task<ActionResult<AuthResponse>> Refresh(RefreshRequest req)
+        {
+            var principal = _authService.GetPrincipalFromExpiredToken(req.AccessToken);
+            var userId = principal?.GetUserId();
+            if (userId is null) return Unauthorized(new { message = "Token inválido." });
+
+            var stored = await _db.RefreshTokens
+                .SingleOrDefaultAsync(r => r.Token == req.RefreshToken && r.UserId == userId.Value);
+            if (stored == null || stored.IsRevoked || stored.Expires <= DateTime.UtcNow)
+                return Unauthorized(new { message = "Refresh token inválido ou expirado." });
+
+            var user = await _db.Users.FindAsync(userId.Value);
+            if (user == null) return Unauthorized();
+
+            // Rotação: revoga o token usado e emite um novo
+            var newRefresh = _authService.GenerateRefreshToken();
+            stored.IsRevoked = true;
+            stored.RevokedAt = DateTime.UtcNow;
+            stored.RevokedByIp = GetIpAddress();
+            stored.ReplacedByToken = newRefresh;
+            _db.RefreshTokens.Add(new RefreshToken
+            {
+                UserId = user.Id,
+                Token = newRefresh,
+                Expires = DateTime.UtcNow.AddDays(7),
+                CreatedAt = DateTime.UtcNow,
+                CreatedByIp = GetIpAddress()
+            });
+            await _db.SaveChangesAsync();
+
+            return Ok(new AuthResponse(user.Id, user.Email, user.Name,
+                _authService.GenerateAccessToken(user), newRefresh, user.CreatedAt));
+        }
+
+        [HttpPost("revoke")]
+        [Authorize]
+        public async Task<IActionResult> Revoke(RevokeRequest req)
+        {
+            var userId = User.GetUserId();
+            if (userId is null) return Unauthorized();
+
+            var stored = await _db.RefreshTokens
+                .SingleOrDefaultAsync(r => r.Token == req.RefreshToken && r.UserId == userId.Value);
+            if (stored == null) return NotFound();
+
+            if (!stored.IsRevoked)
+            {
+                stored.IsRevoked = true;
+                stored.RevokedAt = DateTime.UtcNow;
+                stored.RevokedByIp = GetIpAddress();
+                await _db.SaveChangesAsync();
+            }
+            return NoContent();
         }
 
         [HttpPut("{id}")]

@@ -1,0 +1,33 @@
+# Sobe MySQL + API. Uso:  docker compose up --build
+# Defina as variáveis em um arquivo .env ao lado deste (veja .env.example).
+services:
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?defina no .env}
+      MYSQL_DATABASE: organize
+    ports:
+      - "3306:3306"
+    volumes:
+      - organize-db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ConnectionStrings__DefaultConnection: "server=db;port=3306;database=organize;user=root;password=${MYSQL_ROOT_PASSWORD}"
+      Jwt__SecretKey: ${JWT_SECRET_KEY:?defina no .env (mínimo 32 caracteres)}
+      Cors__Origins: ${CORS_ORIGINS:-http://localhost:5173}
+      ASPNETCORE_ENVIRONMENT: Development
+    ports:
+      - "5175:8080"
+
+volumes:
+  organize-db:
