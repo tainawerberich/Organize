@@ -24,10 +24,14 @@ services:
     environment:
       ConnectionStrings__DefaultConnection: "server=db;port=3306;database=organize;user=root;password=${MYSQL_ROOT_PASSWORD}"
       Jwt__SecretKey: ${JWT_SECRET_KEY:?defina no .env (mínimo 32 caracteres)}
+      Storage__Path: /app/uploads
       Cors__Origins: ${CORS_ORIGINS:-http://localhost:5173}
       ASPNETCORE_ENVIRONMENT: Development
+    volumes:
+      - organize-uploads:/app/uploads
     ports:
       - "5175:8080"
 
 volumes:
   organize-db:
+  organize-uploads:

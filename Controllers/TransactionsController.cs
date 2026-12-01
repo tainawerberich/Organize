@@ -57,6 +57,10 @@ namespace Organize.Controllers
             if (!await UserProjectIds(userId.Value).AnyAsync(id => id == t.ProjectId))
                 return Forbid();
 
+            if (t.BudgetItemId != null &&
+                !await _db.BudgetItems.AnyAsync(b => b.Id == t.BudgetItemId && b.ProjectId == t.ProjectId))
+                return BadRequest(new { message = "O item de orçamento não pertence ao projeto." });
+
             t.RecordedById = userId.Value;
             _db.Transactions.Add(t);
             await _db.SaveChangesAsync();
@@ -74,6 +78,10 @@ namespace Organize.Controllers
                 .Where(x => x.Id == id && UserProjectIds(userId.Value).Contains(x.ProjectId))
                 .FirstOrDefaultAsync();
             if (existing == null) return NotFound();
+
+            if (t.BudgetItemId != null &&
+                !await _db.BudgetItems.AnyAsync(b => b.Id == t.BudgetItemId && b.ProjectId == existing.ProjectId))
+                return BadRequest(new { message = "O item de orçamento não pertence ao projeto." });
 
             existing.Amount = t.Amount;
             existing.Date = t.Date;

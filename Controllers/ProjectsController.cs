@@ -13,10 +13,13 @@ namespace Organize.Controllers
     public class ProjectsController : ControllerBase
     {
         private readonly AppDbContext _db;
+        private readonly string _storageRoot;
 
-        public ProjectsController(AppDbContext db)
+        public ProjectsController(AppDbContext db, IConfiguration config, IWebHostEnvironment env)
         {
             _db = db;
+            _storageRoot = Path.GetFullPath(
+                config["Storage:Path"] ?? Path.Combine(env.ContentRootPath, "uploads"));
         }
 
         private IQueryable<Project> UserProjects(int userId) =>
@@ -92,8 +95,14 @@ namespace Organize.Controllers
 
             var project = await UserProjects(userId.Value).FirstOrDefaultAsync(p => p.Id == id);
             if (project == null) return NotFound();
+            // Excluir leva itens, transações e documentos junto: só o dono pode
+            if (project.OwnerId != userId.Value) return Forbid();
             _db.Projects.Remove(project);
             await _db.SaveChangesAsync();
+
+            // Remove os arquivos enviados para os documentos do projeto
+            var dir = Path.Combine(_storageRoot, id.ToString());
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
             return NoContent();
         }
     }
