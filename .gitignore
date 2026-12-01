@@ -363,3 +363,6 @@ MigrationBackup/
 FodyWeavers.xsd
 # segredos do docker compose
 .env
+
+# arquivos enviados pelos usuarios
+uploads/

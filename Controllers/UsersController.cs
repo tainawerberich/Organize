@@ -31,35 +31,28 @@ namespace Organize.Controllers
 
         private static UserResponse ToResponse(User u) => new UserResponse(u.Id, u.Email, u.Name, u.CreatedAt);
 
+        // Um usuário só enxerga e altera a própria conta (evita listar e-mails de terceiros)
         [HttpGet]
         [Authorize]
         public async Task<ActionResult<IEnumerable<UserResponse>>> Get()
         {
-            var list = await _db.Users.Select(u => ToResponse(u)).ToListAsync();
-            return list;
+            var userId = User.GetUserId();
+            if (userId is null) return Unauthorized();
+
+            return await _db.Users
+                .Where(u => u.Id == userId.Value)
+                .Select(u => new UserResponse(u.Id, u.Email, u.Name, u.CreatedAt))
+                .ToListAsync();
         }
 
         [HttpGet("{id}")]
         [Authorize]
         public async Task<ActionResult<UserResponse>> Get(int id)
         {
+            if (User.GetUserId() != id) return NotFound();
             var u = await _db.Users.FindAsync(id);
             if (u == null) return NotFound();
             return ToResponse(u);
-        }
-
-        // Legacy POST: allows raw user creation (kept for compatibility)
-        [HttpPost]
-        public async Task<ActionResult<UserResponse>> Post(User u)
-        {
-            // If password is provided in PasswordHash property, treat as already-hashed (legacy)
-            if (string.IsNullOrWhiteSpace(u.PasswordHash))
-            {
-                return BadRequest("Password required in request as PasswordHash or use /register endpoint.");
-            }
-            _db.Users.Add(u);
-            await _db.SaveChangesAsync();
-            return CreatedAtAction(nameof(Get), new { id = u.Id }, ToResponse(u));
         }
 
         [HttpPost("register")]
@@ -183,21 +176,23 @@ namespace Organize.Controllers
             return NoContent();
         }
 
+        public record UpdateUserRequest(string Name, string Email);
+
         [HttpPut("{id}")]
         [Authorize]
-        public async Task<IActionResult> Put(int id, User u)
+        public async Task<IActionResult> Put(int id, UpdateUserRequest req)
         {
-            if (id != u.Id) return BadRequest();
-            _db.Entry(u).State = EntityState.Modified;
-            try
-            {
-                await _db.SaveChangesAsync();
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                if (!await _db.Users.AnyAsync(x => x.Id == id)) return NotFound();
-                throw;
-            }
+            if (User.GetUserId() != id) return NotFound();
+            var u = await _db.Users.FindAsync(id);
+            if (u == null) return NotFound();
+
+            var email = req.Email.Trim().ToLowerInvariant();
+            if (await _db.Users.AnyAsync(x => x.Id != id && x.Email.ToLower() == email))
+                return Conflict(new { message = "E-mail já cadastrado." });
+
+            u.Name = req.Name.Trim();
+            u.Email = req.Email.Trim();
+            await _db.SaveChangesAsync();
             return NoContent();
         }
 
@@ -205,10 +200,19 @@ namespace Organize.Controllers
         [Authorize]
         public async Task<IActionResult> Delete(int id)
         {
+            if (User.GetUserId() != id) return NotFound();
             var u = await _db.Users.FindAsync(id);
             if (u == null) return NotFound();
-            _db.Users.Remove(u);
-            await _db.SaveChangesAsync();
+            try
+            {
+                _db.Users.Remove(u);
+                await _db.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                // Projetos e transações do usuário usam exclusão restrita (RNF03)
+                return Conflict(new { message = "Não é possível excluir a conta: há projetos ou transações vinculados." });
+            }
             return NoContent();
         }
 
